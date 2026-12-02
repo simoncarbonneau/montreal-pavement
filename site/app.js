@@ -24,6 +24,7 @@ const truckStyles = [
   { key: "conflict", label: "Conflicting records", color: "#863a53", dash: true }
 ];
 const flaggedStyle = { label: "Flagged segment", color: "#08796a", weight: 4 };
+const roadDashLength = 4;
 
 const modeButtons = [...document.querySelectorAll("[data-mode]")];
 const truckFilter = $("truck-filter");
@@ -178,6 +179,12 @@ function updateFilterChips() {
   container.hidden = !chips.length;
 }
 
+function roadWidthIncrease(zoom) {
+  if (zoom >= 16) return 2;
+  if (zoom >= 13) return 1;
+  return 0;
+}
+
 function updateLegend() {
   const topics = {
     change: ["PCI change", plot.changeStyles, "2024 minus 2020, in PCI points"],
@@ -190,12 +197,14 @@ function updateLegend() {
   $("legend-title").textContent = title;
   $("legend-note").textContent = note;
   $("legend-note").hidden = !note;
+  const extraWidth = roadWidthIncrease(plot.map.getZoom());
   $("legend-items").replaceChildren(...legend.map((item) => {
     const li = document.createElement("li");
     const mark = document.createElement("span");
     mark.className = item.dash ? "line-key dashed" : "line-key";
     mark.style.setProperty("--swatch", item.color);
-    mark.style.setProperty("--weight", (item.weight || 3) + "px");
+    mark.style.setProperty("--weight", ((item.weight || 3.5) + extraWidth) + "px");
+    if (item.dash) mark.style.setProperty("--dash", roadDashLength + "px");
     li.append(mark, item.label);
     return li;
   }));
@@ -373,7 +382,12 @@ function openRoad(feature, location, focus = false) {
   }).setLatLng(location).setContent(popupContent(road)).openOn(plot.map);
   const highlight = L.geoJSON(feature, {
     interactive: false,
-    style: { renderer: plot.renderer, color: "#142e32", weight: 6, opacity: 0.95 }
+    style: {
+      renderer: plot.renderer,
+      color: "#142e32",
+      weight: 6 + roadWidthIncrease(plot.map.getZoom()),
+      opacity: 0.95
+    }
   }).addTo(plot.map);
   selectedRoad = { id: String(road.ID_TRC), popup, highlight, mode };
   popup.on("remove", () => {
@@ -421,10 +435,11 @@ function addRoadLayers(map) {
   // One Canvas renderer keeps every pavement class in the same hit-testing pass.
   const renderer = L.canvas({ tolerance: 8 });
   const band = metadata.stable_band;
+  let extraWidth = roadWidthIncrease(map.getZoom());
   const changeStyles = [
     { label: "≤ −20 · Deteriorated", color: "#a43c22", weight: 4 },
     { label: "−19 to −" + (band + 1), color: "#d7824d", weight: 3 },
-    { label: "±" + band + " · Stable", color: "#707980", weight: 2, dash: true },
+    { label: "±" + band + " · Stable", color: "#454e56", weight: 2, dash: true },
     { label: "+" + (band + 1) + " to +19", color: "#46a7a0", weight: 3 },
     { label: "≥ +20 · Improved", color: "#006b66", weight: 4 }
   ];
@@ -438,13 +453,34 @@ function addRoadLayers(map) {
         improvements: () => flaggedStyle,
         truck: () => truckByKey.get(truckKey(road))
       }[mode]();
-      return { renderer, color: item.color, weight: item.weight || 3.5, opacity: 0.88, dashArray: item.dash ? "4 4" : null };
+      return {
+        renderer,
+        color: item.color,
+        weight: (item.weight || 3.5) + extraWidth,
+        opacity: 0.88,
+        // Square ends keep the dash gaps visible even on the thicker strokes.
+        lineCap: item.dash ? "butt" : "round",
+        dashArray: item.dash ? roadDashLength + " " + roadDashLength : null
+      };
     },
     onEachFeature: (feature, roadLayer) => {
       visibleLayers.set(String(feature.properties.ID_TRC), roadLayer);
       roadLayer.on("click", (event) => openRoad(feature, event.latlng));
     }
   }).addTo(map);
+
+  map.on("zoomend", () => {
+    const nextWidth = roadWidthIncrease(map.getZoom());
+    const difference = nextWidth - extraWidth;
+    if (!difference) return;
+    extraWidth = nextWidth;
+    // Update existing Canvas paths only when crossing a width threshold.
+    for (const road of visibleLayers.values()) {
+      road.setStyle({ weight: road.options.weight + difference });
+    }
+    if (selectedRoad) selectedRoad.highlight.setStyle({ weight: 6 + extraWidth });
+    updateLegend();
+  });
 
   const draw = (shown) => {
     const order = ({ properties: road }) => {
