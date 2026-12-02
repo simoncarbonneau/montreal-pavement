@@ -192,3 +192,24 @@ Only the Very poor red segments could be selected.
 All pavement condition classes can now be selected, while keeping the same visual styling.
 
 ![After fix](images/A3_AfterFix_Carbonneau.png)
+
+## What my map remembers
+
+For the final project, the map remembers the **10 road segments the reader viewed most recently**. This is useful when someone is comparing pavement conditions across Montréal and wants to return to roads they were just examining without having to find them again from scratch.
+
+The history is personal to the reader. It is stored with browser `localStorage`, so it survives a page reload in the same browser but is not shared with anyone else. Clicking a road adds it to the top of the history. Clicking an item in the history returns the map to that road's location, and **Clear history** removes the saved list.
+
+The memory code is in `site/recent.js`. `site/app.js` calls it when a pavement segment is clicked. The history stores the segment ID, street, borough, PCI, condition, truck regulation and a location used to return to the segment.
+
+### Lab 9 memory check
+
+Before pushing this change, I will check the following on the live project:
+
+- click several road segments and confirm that they appear in the recent-history panel;
+- reload the page and confirm that the same history is still there;
+- use **Clear history**, reload again, and confirm that the list stays cleared;
+- confirm that the existing pavement-condition layers, truck filter, statistics and road popups still work.
+
+### AI use for the Lab 9 catch-up
+
+I used ChatGPT (GPT-5.6 Sol) to help adapt the course memory requirement to my existing project. Instead of adding generic points to the map, I chose a recent-road history because it fits the way my map is used: readers inspect and compare many road segments. ChatGPT helped write the bounded `localStorage` implementation and connect it to the existing road-click interaction. The memory behaviour is kept in a separate `recent.js` file so I can inspect and explain it without rewriting the rest of the application. I will test the behaviour on my own live project before keeping and pushing the change.

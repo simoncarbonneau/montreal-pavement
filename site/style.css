@@ -34,3 +34,49 @@ p { margin: 0 0 16px; }
   .page-layout { grid-template-columns: 1fr; gap: 24px; padding: 20px; }
   #map { height: 65vh; min-height: 420px; }
 }
+
+
+/* Lab 9 memory: personal history of recently viewed road segments. */
+.recent-roads-control {
+  background: #fff;
+  padding: 10px;
+  width: min(290px, calc(100vw - 40px));
+  max-height: 45vh;
+  overflow-y: auto;
+  font: 13px/1.35 Arial, sans-serif;
+}
+
+.recent-help {
+  margin: 4px 0 6px;
+  color: #555;
+  font-size: 12px;
+}
+
+.recent-road-list {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.recent-road-list li {
+  margin-bottom: 4px;
+}
+
+.recent-road-link,
+.recent-clear {
+  font: inherit;
+  cursor: pointer;
+}
+
+.recent-road-link {
+  border: 0;
+  background: none;
+  padding: 2px;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.recent-clear {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px;
+}

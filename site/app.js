@@ -1,7 +1,10 @@
-// BEHAVIOUR: A3 pavement + truck-regulation analysis.
+// BEHAVIOUR: pavement + truck-regulation analysis and recent-road memory.
 
 const map = L.map('map', { preferCanvas: true })
   .setView([45.53, -73.65], 11);
+
+// Personal memory for the last roads this reader viewed.
+const recentRoadHistory = createRecentRoadHistory(map);
 
 // Pavement colours.
 const colours = {
@@ -164,6 +167,9 @@ fetch('../data/pavement_2024_a3.geojson')
 
           onEachFeature: function (f, layer) {
             layer.bindPopup(popupText(f));
+            layer.on('click', function () {
+              recentRoadHistory.add(f, layer);
+            });
           }
         }).addTo(conditionLayers[condition]);
       });
