@@ -1,55 +1,167 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <title>Montréal Arterial Pavement Condition — 2024 Snapshot</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <!-- Leaflet: the map library. Loaded from the internet, nothing to install. -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore pavement change on Montréal’s arterial roads from 2020 to 2024 and compare truck-regulation categories.">
+  <title>Montréal Pavement Change | GEOG 464</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script defer src="recent.js"></script>
+  <script defer src="analysis.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
-  <main class="page-layout">
-    <article class="story">
-      <header>
-  <h1>Montréal Arterial Pavement Condition — 2024 Snapshot</h1>
-  <p>
-  This map shows the 2024 pavement condition of Montréal's arterial road segments.
-  For A3, the pavement dataset is joined to Montréal's truck-regulation network using shared road-segment IDs (ID_TRC).
-</p>
-</header>
-      <section>
-        <h2>This map is for</h2>
-        <p>Montréal borough infrastructure planners and road-maintenance teams.</p>
-      </section>
-      <section>
-        <h2>What you can do here</h2>
-        <p>Filter pavement segments by truck-regulation category. Roads stay coloured by PCI condition, and the map updates the segment count, average PCI and percentage in poor or very poor condition for the selected category. Click a road to see its street, borough, PCI score, pavement condition and truck regulation.</p>
-      </section>
-      <section>
-        <h2>Scope and limitations</h2>
-        <p>This is a spatial comparison of pavement condition and truck regulations, not a claim that truck traffic causes pavement damage. Historical pavement change from 2020 to 2024 is not included in this iteration and could be a future extension.</p>
-      </section>
-      <section>
-  <h2>Where this comes from</h2>
-  <p>
-    Pavement: <a href="https://donnees.montreal.ca/en/dataset/condition-chaussees-reseau-routier">Indicateurs de condition des chaussées du réseau routier</a> — Ville de Montréal, CC BY 4.0.
-  </p>
-  <p>
-    Truck regulations: <a href="https://www.donneesquebec.ca/recherche/dataset/vmtl-camionnage-reglements">Règlements relatifs à la circulation des véhicules lourds et des véhicules outils sur le territoire de l'agglomération de Montréal</a> — Ville de Montréal, CC BY 4.0.
-  </p>
-  <p>
-    The A3 analysis joins the 2024 arterial pavement data with the truck-regulation line dataset using the shared road-segment ID (ID_TRC).
-  </p>
-</section>
-    </article>
-    <section class="map-panel" aria-label="Montreal pavement condition map">
-      <div id="map"></div>
-      <p id="status">Loading...</p>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1>Montréal pavement</h1>
+        <p>Arterial road network <span aria-hidden="true">·</span> 2020–2024</p>
+      </div>
+    </div>
+    <nav aria-label="Study panels">
+      <button type="button" class="results-button" data-dialog="results">Results</button>
+      <button type="button" data-dialog="history">History</button>
+      <button type="button" data-dialog="about">About</button>
+    </nav>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <div class="mode-controls" role="group" aria-label="Map view">
+        <button type="button" data-mode="change" aria-pressed="true">PCI change</button>
+        <button type="button" data-mode="snapshot" aria-pressed="false">2024 condition</button>
+        <button type="button" data-mode="improvements" aria-pressed="false">Improvements</button>
+        <button type="button" data-mode="truck" aria-pressed="false">Truck rules</button>
+      </div>
+      <div class="toolbar-filters">
+        <label for="truck-filter">Truck regulation</label>
+        <select id="truck-filter">
+          <option value="all">All truck rules</option>
+          <option value="1">1 · Always permitted</option>
+          <option value="2">2 · Daytime only</option>
+          <option value="3">3 · Local delivery only</option>
+          <option value="unmatched">No matching regulation</option>
+          <option value="conflict" hidden>Conflicting records</option>
+        </select>
+        <button type="button" class="outline-button" data-dialog="filters">Filters &amp; search</button>
+      </div>
+    </div>
+
+    <section class="map-stage" aria-label="Road map and legend">
+      <div id="map" role="region" aria-label="Map of Montréal arterial roads"></div>
+      <aside class="map-key" aria-labelledby="legend-title">
+        <h2 id="legend-title">PCI change</h2>
+        <ul id="legend-items"></ul>
+        <p id="legend-note" hidden></p>
+      </aside>
+      <p id="map-message" class="map-message" role="status">Loading Montréal’s arterial roads…</p>
+      <noscript><p class="map-message">Enable JavaScript to view the road map.</p></noscript>
+    </section>
+
+    <section class="map-summary" aria-label="Visible road statistics" aria-live="polite">
+      <div class="summary-metric"><strong id="road-count">—</strong><span>Segments shown</span></div>
+      <div class="summary-metric"><strong id="metric-one">—</strong><span id="label-one">Median PCI change</span></div>
+      <div class="summary-metric"><strong id="metric-two">—</strong><span id="label-two">Deteriorated</span></div>
+      <button class="outline-button" type="button" data-dialog="results">Compare truck rules</button>
     </section>
   </main>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="recent.js"></script>
-  <script src="app.js"></script>
+
+  <dialog id="filters" class="drawer" aria-labelledby="filters-title">
+    <div class="drawer-heading">
+      <h2 id="filters-title">Filters &amp; search</h2>
+      <button type="button" class="close-button" data-close aria-label="Close filters">×</button>
+    </div>
+    <div class="drawer-body filter-body">
+      <div class="filter-grid">
+        <label class="form-field">Borough
+          <select id="borough-filter"><option value="all">All boroughs</option></select>
+        </label>
+        <label class="form-field">PCI change
+          <select id="change-filter">
+            <option value="all">All changes</option>
+            <option>Deteriorated</option>
+            <option>Stable</option>
+            <option>Improved</option>
+          </select>
+        </label>
+      </div>
+      <label class="check-field"><input type="checkbox" id="exclude-filter"> Exclude substantially improved roads</label>
+      <p class="field-note" id="improvements-filter-note" hidden>The Improvements view shows flagged roads. It pauses the PCI-change and improvement-exclusion filters.</p>
+      <fieldset>
+        <legend>2024 pavement condition</legend>
+        <div id="condition-filters" class="condition-filters"></div>
+      </fieldset>
+      <button type="button" class="outline-button" id="reset-filters">Reset filters</button>
+      <section class="road-search" aria-labelledby="road-search-title">
+        <h3 id="road-search-title">Find a road segment</h3>
+        <label for="search-input" class="sr-only">Street name or segment ID</label>
+        <input type="search" id="search-input" placeholder="Street name or segment ID" autocomplete="off">
+        <p class="field-note" id="search-note" aria-live="polite">Enter at least two characters.</p>
+        <ul class="road-list" id="search-results"></ul>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="results" class="drawer results-drawer" aria-labelledby="results-title">
+    <div class="drawer-heading">
+      <h2 id="results-title">Truck-regulation results</h2>
+      <button type="button" class="close-button" data-close aria-label="Close results">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="result-summary" id="comparison-summary">Loading study results…</div>
+      <section class="result-section" aria-labelledby="filtered-chart-title">
+        <h3 id="filtered-chart-title">How roads changed</h3>
+        <p class="field-note">Matched survey pairs under the current filters.</p>
+        <div id="change-chart"></div>
+      </section>
+      <section class="result-section" aria-labelledby="citywide-title">
+        <h3 id="citywide-title">Citywide comparison</h3>
+        <p class="field-note">Matched roads in the three published truck classes. Map filters leave this comparison fixed.</p>
+        <div id="citywide-results"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="history" class="drawer" aria-labelledby="history-title">
+    <div class="drawer-heading">
+      <h2 id="history-title">Recently viewed roads</h2>
+      <button type="button" class="close-button" data-close aria-label="Close history">×</button>
+    </div>
+    <div class="drawer-body" id="history-content"></div>
+  </dialog>
+
+  <dialog id="about" class="drawer" aria-labelledby="about-title">
+    <div class="drawer-heading">
+      <h2 id="about-title">About the study</h2>
+      <button type="button" class="close-button" data-close aria-label="Close about">×</button>
+    </div>
+    <div class="drawer-body about-body">
+      <p>How did pavement condition change on Montréal’s arterial roads between 2020 and 2024, and how does that change compare across truck rules when substantial improvements are set aside?</p>
+      <p>Built for Montréal borough infrastructure planners and road-maintenance teams. The Pavement Condition Index (PCI) summarizes surface condition on a 0–100 scale. Higher scores indicate better pavement.</p>
+      <details open>
+        <summary>Methodology</summary>
+        <p>We matched survey records using the shared road-segment ID, <code>ID_TRC</code>, after removing exact duplicates. PCI change is the 2024 score minus the 2020 score. Positive values indicate improvement and negative values indicate deterioration. The stable band covers changes from −5 to +5 points.</p>
+        <p id="method-intervention">Substantial improvements are scores above the upper outlier fence, calculated as the third quartile plus 1.5 times the interquartile range.</p>
+        <p>The comparison uses a Kruskal–Wallis rank test, with Holm-adjusted Mann–Whitney comparisons when the overall test detects a difference.</p>
+      </details>
+      <details>
+        <summary>Coverage and limitations</summary>
+        <p id="method-matching"></p>
+        <p>Truck classes indicate where travel is always permitted, permitted during the day, or prohibited except for local delivery. The regulation layer is a single snapshot of rules. It provides no measures of truck volume or axle loads. The observed association cannot establish causation.</p>
+        <p>Substantial improvement may reflect roadwork, measurement changes, or other factors. We have no segment-level work records. Adjacent roads can share conditions and maintenance, so the tests’ segment-level p-values are exploratory.</p>
+      </details>
+      <details>
+        <summary>Data sources</summary>
+        <p>Ville de Montréal, CC BY 4.0. <a href="https://www.donneesquebec.ca/recherche/dataset/vmtl-condition-chaussees-reseau-routier">2020 and 2024 arterial pavement surveys</a> · <a href="https://www.donneesquebec.ca/recherche/dataset/vmtl-camionnage-reglements">Truck regulation line data</a></p>
+        <p><a href="../data/truck_change_summary.csv">Download group summaries (CSV)</a> · <a href="../data/pavement_analysis.json">Download tests and sensitivity results (JSON)</a></p>
+      </details>
+    </div>
+  </dialog>
 </body>
 </html>
