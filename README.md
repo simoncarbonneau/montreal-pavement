@@ -1,215 +1,132 @@
-**Live site:** https://simoncarbonneau.github.io/montreal-pavement/site/
+# Montréal arterial pavement change, 2020–2024
 
-# Montréal Arterial Pavement Condition — 2024 Snapshot
+**Concordia University · GEOG 464 · Final project (A4)**
 
-## Project
+[Open the application on GitHub Pages](https://simoncarbonneau.github.io/montreal-pavement/site/)
 
-The larger project looks at whether pavement condition on Montréal's arterial roads shows a pattern in relation to designated truck routes.
+## Research question
 
-The map is for Montréal borough infrastructure planners and road-maintenance teams.
+How did pavement condition change across Montréal’s arterial road network between 2020 and 2024, and how do changes differ across truck-regulation categories when substantially improved segments are set aside?
 
-For this A2 version, users can explore the 2024 pavement-condition data by toggling condition classes and clicking road segments to inspect the street name, borough, PCI score and condition.
+The application is designed for Montréal borough infrastructure planners and road-maintenance teams. It combines a map for inspecting individual segments with a citywide comparison of where pavement declined and where large gains may reflect roadwork.
 
-The truck-route comparison is not included yet, so this version does not make any claim about whether truck traffic is related to pavement condition.
+## Data sources
 
-The larger project uses two datasets: Montréal's pavement-condition data and the truck-route dataset. This A2 focuses only on the 2024 pavement-condition data.
+| Source | Files used |
+| --- | --- |
+| Ville de Montréal arterial pavement surveys, CC BY 4.0. [Pavement data catalogue](https://www.donneesquebec.ca/recherche/dataset/vmtl-condition-chaussees-reseau-routier) | `auscultation-chaussees-2020-arteriel.json` and `auscultation-chaussee-2024.gpkg` |
+| Ville de Montréal truck-regulation line data, CC BY 4.0. [Truck regulation data catalogue](https://www.donneesquebec.ca/recherche/dataset/vmtl-camionnage-reglements) | `bdgeo_camion.geojson` |
+| OpenStreetMap contributors. [Copyright and attribution](https://www.openstreetmap.org/copyright) | Online basemap |
 
-## Data source
+The truck classes describe regulation. Class 1 permits travel at all times, class 2 permits it during the day (07:00–19:00), and class 3 prohibits travel except for local delivery. The two surveys cover Montréal’s arterial network. The truck layer covers the wider agglomeration.
 
-- **Dataset:** Indicateurs de condition des chaussées du réseau routier
-- **Publisher:** Ville de Montréal
-- **Dataset page:** [Données Québec](https://www.donneesquebec.ca/recherche/dataset/vmtl-condition-chaussees-reseau-routier)
-- **Licence:** CC BY 4.0
-- **Data used:** 2024 arterial network (RAAV)
-- **Accessed:** September 30, 2026
+## Processing and matching
 
-## Data processing
+The [Python pipeline](notebooks/a4_pipeline.py) reads the three source files, normalizes the identifiers, checks PCI and geometries, and removes exact duplicate records before joining on `ID_TRC`. The 2020 GeoJSON copy contains Windows-1252 street names. A repeated ID with different pavement records stops processing so it can be examined. Duplicate truck rows with the same class collapse into one assignment. Conflicting truck classes stay unresolved.
 
-The pipeline is in `notebooks/pavement_pipeline.ipynb`.
+| Coverage | Segments |
+| --- | ---: |
+| 2020 source | 13,876 rows |
+| 2020 after removing 99 exact duplicates | 13,777 distinct IDs |
+| 2024 source | 17,176 distinct IDs |
+| Matched in both years | 13,324 |
+| 2020 only | 453 |
+| 2024 only | 3,852 |
 
-- Read the source GeoPackage with GeoPandas. Its original CRS is EPSG:32188.
-- Keep `Rue`, `Arrondissement`, `Indice_PCI` and `Etat_PCI`, along with the line geometry, for the web map.
-- Simplify the line geometry with a 5-metre tolerance for the web.
-- Convert the data to EPSG:4326 for Leaflet.
-- Write `data/pavement_2024.geojson` with six decimal places of coordinate precision.
-- Use the final validation cell to check the feature count, CRS, Montréal bounds, required properties, geometry type and file size.
+The map uses 2024 street names, boroughs and geometry. To check the ID join, the pipeline compared the original line geometries in a metre-based CRS using Hausdorff distance, which measures the largest separation from either line to the other. The median distance was under 1 cm and the 95th percentile was 2.51 m. Forty-four pairs exceeded 20 m. Excluding those pairs in a sensitivity check gave similar omnibus results (`p = 2.17e−4` with all improvements and `p = 7.83e−10` with substantial improvements excluded). The primary analysis uses the shared IDs. The geometry check and both sensitivity tests are in the [analysis JSON](data/pavement_analysis.json).
 
-The validation currently passes with 17,176 road segments. The geometry type is LineString.
+The 2024 condition and truck views include all 17,176 surveyed 2024 segments before filtering. Temporal map views and the change analyses use survey pairs. Of those pairs, 724 lack a matching truck regulation. They remain in the overall descriptive statistics and filtered chart, while the rank tests use the 12,600 survey pairs assigned to the three published classes. The source truck file had two IDs with conflicting classes. Neither occurs in the 2024 survey.
 
-## How to run
+## PCI change and substantial improvement
 
-1. Open the project folder in VS Code.
-2. Open `site/index.html` with Live Server.
-3. The map should load 17,176 road segments.
-4. Use the top-right condition controls to toggle pavement-condition classes.
-5. Click a road segment to inspect its street name, borough, PCI score and condition.
+The Pavement Condition Index (PCI) describes pavement surface condition on a 0–100 scale, with higher values indicating better condition. The pipeline calculates `PCI change = PCI 2024 − PCI 2020`. Positive values indicate improvement and negative values indicate deterioration. Deterioration magnitude is `max(0, −PCI change)`. The map and proportion chart use an inclusive −5 to +5 point band for **stable**, a descriptive choice for grouping small changes. Statistical tests use the continuous point differences. The pipeline also records both published condition classes and their ordinal change. Adjacent published classes overlap in numeric PCI.
 
-## Not in this iteration
+Changes ranged from −75 to +94. The first quartile was −20, the median was −10 and the third quartile was +3. The 90th percentile was +35 and the 95th was +57. The main cutoff uses the upper boxplot fence, `Q3 + 1.5 × IQR = +37.5`. It flags gains **above +37.5**, or 38 points and higher in these integer-valued data. That identified **1,255 segments (9.4%)**. The fence uses the middle half of the observed distribution to identify the unusually large gains in its positive tail.
 
-I left the truck-route comparison out of A2 because it needs a second dataset and another spatial join. For this version, I focused on getting the pavement-condition map working properly first.
+The second comparison sets aside these gains because they may reflect roadwork between surveys. Each flag is based on observed PCI change. The source files contain no segment-level work records. Using fences of +31.75 and +43.25 flagged 1,440 and 1,088 segments respectively. The daytime-only class still had the largest median decline at both cutoffs. The corresponding omnibus p-values were `1.08e−10` and `2.07e−8`.
 
-## Testing
+## Statistical analysis and key results
 
-- The notebook validation cell prints `All checks passed`.
-- The page reports 17,176 road segments loaded.
-- I tested the condition controls by switching the pavement-condition categories on and off.
-- I clicked several road segments and checked that the street, borough, PCI score and condition appeared correctly.
-- When I first loaded the adapted map, the Montréal pavement data worked but the page still had the old Vancouver sewer title. I corrected the text in `index.html`, reloaded the page and checked it again.
-- I gave the map to someone who had not seen the project before. He immediately used the condition filters and clicked road segments without help. He noticed that the road-segment count stayed at 17,176 even when categories were hidden, so I changed the counter to update with the visible condition layers. I also made the road lines slightly thicker to make them easier to click.
-- I also checked the source data for duplicate segment IDs and identical geometries. No duplicate `ID_TRC` values or identical road geometries were found.
+Across all **13,324 survey pairs**, mean change was **−4.1 PCI points** and median change was **−10**. Some **60.8% deteriorated**, **17.2% stayed within the stable band**, and **22.0% improved**. With the 1,255 substantial gains set aside, the **12,069 remaining pairs** had a mean change of **−10.7**, a median change of **−12**, and **67.1%** deteriorated.
 
-## AI disclosure
+| Truck class | All ranked pairs | Mean ΔPCI | Median ΔPCI (IQR) | Deteriorated | Substantially improved | Pairs after exclusion | Median ΔPCI after exclusion |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 · Always permitted | 4,851 | −3.5 | −10 (24) | 61.2% | 10.9% | 4,320 | −12 |
+| 2 · Daytime only | 1,589 | −5.1 | −12 (24) | 63.4% | 10.1% | 1,429 | −14 |
+| 3 · Local delivery only | 6,160 | −4.1 | −9 (21) | 59.9% | 8.4% | 5,644 | −11 |
 
-**Lane:** Bring your own agent (Blue).
+The right tail, asymmetric group distributions and categorical truck rules motivated a tie-corrected **Kruskal–Wallis** rank test. The test compares group ranks, and differences in distribution shape or spread can affect it. The workflow uses two-sided asymptotic **Mann–Whitney U** comparisons with **Holm adjustment** across the three pairs in each scenario after an omnibus result below 0.05. The JSON includes test statistics, p-values, and group sizes. [SciPy Kruskal–Wallis documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kruskal.html) · [SciPy Mann–Whitney documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.mannwhitneyu.html)
 
-I used ChatGPT, GPT-5.6 Sol, and Codex in VS Code during A2. ChatGPT helped me understand the assignment requirements, troubleshoot problems and turn tasks into specific prompts for Codex. It also helped draft some wording for the page and README.
+| Scenario | Tested pairs | H (2 df) | p-value | Rank η² (H-based) |
+| --- | ---: | ---: | ---: | ---: |
+| All survey pairs with a truck class | 12,600 | 16.52 | 2.59 × 10⁻⁴ | 0.0012 |
+| Substantial improvements excluded | 11,393 | 40.83 | 1.36 × 10⁻⁹ | 0.0034 |
 
-Codex in VS Code (model version not shown) inspected my project files and made bounded changes to the notebook, `app.js`, `index.html`, `style.css` and `README.md`. I generally asked it to work on one file or one behaviour at a time.
+| Class pair | Holm-adjusted p, all | Holm-adjusted p, improvements excluded |
+| --- | ---: | ---: |
+| 1 and 2 | 0.00556 | 0.00333 |
+| 1 and 3 | 0.19015 | 0.0000751 |
+| 2 and 3 | 0.000113 | 1.08 × 10⁻⁸ |
 
-I decided to keep A2 focused on pavement condition and leave the truck-route comparison for later. I ran the notebook and tested the changes myself. The first run failed because GeoPandas was not installed, so I installed it and reran the notebook successfully. I checked that the validation printed `All checks passed`, confirmed that 17,176 road segments loaded, tested the condition switches and clicked several road segments to check the popup information. I also corrected page wording, source information and HTML formatting after reviewing the results.
+Class 2 had the largest median decline in both samples. The three medians span **three PCI points** in each comparison, versus within-class IQRs of **21–24 points** for the full sample. The omnibus p-values are small under the independent-segment assumption, and the rank effects are small. Adjacent segments can share pavement, traffic and maintenance conditions, so these p-values are exploratory evidence of an association. [Full descriptive results (CSV)](data/truck_change_summary.csv)
 
-AI helped with the implementation, but I made the scope decisions, ran the tests and decided what went into the final version.
+## Application and design
 
-## A3 Feature Tests — Written Before Implementation
+- **PCI change** opens first. Rust lines show losses, dashed grey lines show the stable band, and green lines show gains. The legend and popups give signed values and text labels.
+- **2024 condition** retains the five original classes and reports mean PCI and the share poor or very poor. **Improvements** displays the flagged gains. **Truck rules** displays the three categories and roads without a matched rule.
+- The toolbar keeps truck regulation in view. **Filters & search** contains borough, change, substantial-improvement exclusion and 2024 condition. Search by street name or segment ID to reach individual roads by keyboard. The summary statistics count the map selection. Results include a filter-responsive proportion chart and a fixed full-study comparison.
+- The map takes most of the viewport. The Results, History and About drawers stay closed until opened and become bottom sheets on narrow screens. Popups show borough, ID, both survey scores and condition labels where available, PCI change, the substantial-improvement flag and truck regulation.
 
-### Test 1 — Truck regulation filter
-**Action:** Select one truck regulation class.
+### What the application remembers
 
-**Expected:** Only 2024 pavement segments associated with that truck regulation class remain visible. Segments remain coloured according to pavement condition, and the displayed statistics update for the selected group.
+The last ten distinct roads viewed are saved in `localStorage` for the current browser and site path. The A3 storage key is retained and the application looks up newer survey details for existing entries. History shows the latest road first, survives reload and can be cleared. Selecting a saved road recentres the map and opens its popup. A saved road absent from the current view switches to an applicable view and clears filters when necessary.
 
-### Test 2 — Return to all arterial pavement
-**Action:** After selecting a truck regulation class, select “All arterial roads.”
+### A3 usability testing
 
-**Expected:** All 17,176 pavement segments are shown again and the statistics return to values for the complete 2024 arterial pavement dataset.
+A3 testing found that only the red **Very poor** lines were reliably clickable on the deployed map. The pavement classes had competing Leaflet rendering and interaction layers. A shared Canvas renderer put all classes in the same hit-testing pass. An 8-pixel tolerance made lines easier to select at the existing visual weight. A4 retains both changes and draws poorer conditions above better ones in the 2024 view. [Before the fix](images/A3_BeforeFix_Carbonneau.png) · [After the fix](images/A3_AfterFix_Carbonneau.png)
 
-### Test 3 — Edge case: no matching truck regulation
-**Action:** Display pavement segments whose ID_TRC has no matching record in the truck regulation dataset.
+## Limitations
 
-**Expected:** The application handles these segments without errors, identifies them as having no matching truck regulation, and continues to display their pavement information normally.
+- Truck rules are a single snapshot. The inputs provide no truck counts, axle loads, historical changes to restrictions or confirmation of compliance. The comparison cannot establish causation.
+- Only two pavement observations are available for each pair. Large gains may reflect roadwork, measurement differences or segment changes. Smaller gains can also follow roadwork. The cutoff captures part of the upper tail, and excluding flagged segments changes the composition of each sample.
+- Unmatched IDs and changes in network coverage can affect which roads enter the analysis. Segment-level summaries give equal weight to each ID regardless of length. Starting condition, road construction, weather and maintenance can also vary by corridor or category.
+- The rank tests assume independent observations. Spatial clustering, varying starting PCI and the 0–100 score bounds can affect the observed group differences. The study is an exploratory comparison.
 
-## A3 Feature — Truck Regulation Pavement Analysis
+## Reproduce and run
 
-For A3, I added a feature that combines Montréal's 2024 arterial pavement-condition data with the city's truck-regulation network using the shared `ID_TRC` road-segment identifier.
+From the repository root, use Python 3.10 or newer.
 
-The map now lets users filter pavement segments by truck-regulation class while keeping the original PCI condition colours. It also calculates live statistics for the selected group:
+```sh
+python -m pip install -r requirements.txt
+python notebooks/a4_pipeline.py
+python -m http.server 8000
+```
 
-- number of pavement segments
-- average PCI
-- percentage of segments classified as `Mauvais` or `Très mauvais`
+Open [the local application](http://localhost:8000/site/). Serve the repository root so the site can load files from `../data/`. Leaflet and basemap tiles require an Internet connection. GitHub Pages serves the same static paths. The pipeline transforms 2024 geometry to WGS84 longitude/latitude after applying a 2 m simplification in projected coordinates, then writes six decimal places for the web.
 
-Road popups also display the matching truck regulation.
+### A4 verification
 
-Segments with no matching truck-regulation record are preserved and can be viewed separately instead of being removed from the map.
+The pipeline ran with Python 3.14 and reproduced all three outputs byte for byte. Independent checks compared every mapped survey and truck class against the source files, validated all 17,176 web geometries, and verified change calculations, improvement flags, group totals, omnibus results and pairwise U values. JavaScript syntax checks passed.
 
-### Tests written before implementation
+Playwright ran headless Edge at desktop width and at a touch-enabled 390 px width. The checks covered live basemap loading, the four map modes, truck and advanced filters, updated map statistics and charts, real pointer clicks on all five pavement conditions, keyboard search, a 2024-only popup, A3 history compatibility, persistence and clearing. The popup stayed within the mobile map after auto-pan, the layout fit at 320 px, and the tested session had no console errors. Physical-device testing remains a submission check.
 
-1. Selecting a truck-regulation class should show only pavement segments associated with that class, preserve PCI colours, and update the statistics.
-2. Returning to `All arterial roads` should restore all 17,176 pavement segments and the overall statistics.
-3. Selecting `No matching regulation` should display unmatched pavement segments without errors and keep their pavement information available.
+## Project structure
 
-### Test results
+| Path | Purpose |
+| --- | --- |
+| `notebooks/a4_pipeline.py` and `requirements.txt` | Final processing and analysis |
+| `data/pavement_change.geojson` | Map data for the full 2024 survey with change fields on matched records |
+| `data/pavement_analysis.json` and `data/truck_change_summary.csv` | Join counts, cutoff, group summaries, tests and sensitivity results |
+| `site/index.html` and `site/style.css` | Layout, controls, drawers and responsive styling |
+| `site/app.js`, `site/analysis.js`, `site/recent.js` | Map and filters, results rendering, and browser memory |
+| `images/`, older notebook/script, and earlier map exports | A2/A3 development evidence and reproducible earlier versions |
 
-All three tests passed during local testing.
-
-- Class 1 correctly displayed 6,491 pavement segments and updated the statistics.
-- Returning to all arterial roads restored all 17,176 segments.
-- The no-match case correctly displayed 1,494 pavement segments without breaking the application.
-
-The pavement-condition layers were also tested in different toggle orders. Worse pavement conditions remain visually above better conditions regardless of the order in which layers are toggled.
-
-### Implementation
-
-The truck-regulation GeoJSON contains an `id_trc` field and the pavement dataset contains `ID_TRC`. These identifiers were converted to numeric IDs and used to join the truck-regulation information to the 2024 pavement segments.
-
-The processed A3 GeoJSON contains the pavement information plus:
-
-- `truck_class`
-- `truck_regulation`
-
-The web application filters these joined features in JavaScript and calculates the displayed statistics from the currently selected truck-regulation group.
-
-### One thing I did not fully understand at first
-
-I initially expected the truck and pavement datasets might require a spatial join. After inspecting the files, I found that both datasets use the same road-segment identifier, so most records could be joined directly using `ID_TRC`.
-
-I also encountered a native Python/Pandas crash while grouping duplicate truck records. I replaced the failing `groupby().apply()` operation with a simpler loop that builds the truck-class lookup by road ID.
-
-### AI use disclosure
-
-I used ChatGPT throughout the A3 process for planning, debugging, and code assistance.
-
-I first used it to inspect the assignment requirements and decide on a feature that would combine the pavement dataset with a second dataset. I then used it to help inspect dataset fields, compare road IDs, design the three tests before implementation, and troubleshoot the Python data-processing script.
-
-AI-generated code was not accepted without testing. I ran the commands and scripts locally, inspected their outputs, tested the map interactively, and verified the required feature tests before keeping the implementation.
-
-I also used AI assistance to help modify the JavaScript interface, including the truck-regulation filter, live statistics, popup information, and layer rendering order.
-
-## How the feature works
-
-The data join happens in `notebooks/a3_pipeline.py`.
-
-- Lines 19–63 clean up the truck regulation data so there is basically one regulation value for each road segment ID.
-- Lines 65–70 join the truck regulation data to the pavement data using `ID_TRC`.
-- Lines 72–91 keep the fields needed for the site, simplify the geometry, convert it to web coordinates, and create `pavement_2024_a3.geojson`.
-
-The main interactive feature is in `site/app.js`.
-
-- Lines 86–127 create the truck regulation filter and the live statistics area.
-- Lines 129–142 decide which road segments match the selected truck category.
-- Lines 144–154 create the popup information.
-- Lines 156–193 redraw the pavement roads whenever the truck filter changes.
-- Lines 195–241 calculate the number of segments, average PCI, and percentage in poor or very poor condition.
-- Lines 24–45 control the drawing order so roads in worse condition stay above roads in better condition.
-
-One thing I did not fully understand at first was how the two datasets would be connected. I thought I might need a spatial join, but after checking the fields I found that both datasets use the same road segment IDs. I also ran into a Pandas crash when I first tried to group duplicate truck records, so I changed that part to a simpler loop instead.
+For an A4 submission archive, include the README, requirements, final pipeline, site, three source datasets, three A4 outputs and the two A3 screenshots linked above. The two earlier A3 ZIPs and Python bytecode caches can stay out of the archive.
 
 ## AI disclosure
 
-I used ChatGPT (GPT-5.6 Sol) and Codex inside VS Code while working on A3.
+**Lane** Bring your own agent (Blue)
 
-I used ChatGPT mostly to help me plan the feature, inspect the datasets, write the tests before coding, and debug problems. For example, we checked how many `ID_TRC` values matched between the pavement and truck datasets before deciding how to join them.
+During A2, A3, and the memory feature work, I used ChatGPT (GPT-5.6 Sol) and Codex in VS Code (model version unrecorded) for analysis planning, coding, debugging and wording. I checked the earlier notebook and map behavior, tested the truck filter and clickability fix, and changed a Pandas grouping approach after it crashed.
 
-I used Codex in VS Code for some of the later code edits, mainly changing the visible page text and cleaning up the interface.
-
-The AI gave me code and suggestions, but I ran everything myself and checked the results. Some suggestions also had to be changed. For example, the first Pandas grouping method crashed on my computer, so that code was replaced with a simpler loop. I also tested all three A3 test cases on the local site before keeping the final feature.
-
-The feature idea, the project direction, the datasets I chose, the testing, and the final decisions about what stayed in the project were mine.
-
-## A3 Part 3 usability test and fix
-
-The main issue I found during testing was selecting road segments. Some roads were hard to click, especially on mobile. I also discovered that on the live version only the Very poor red segments were actually clickable.
-
-I fixed the interaction so all five pavement condition classes can now be clicked. I also increased the clickable area around each road without making the visible lines thicker. The existing colour order and visual priority are still preserved.
-
-### Before
-
-Only the Very poor red segments could be selected.
-
-![Before fix](images/A3_BeforeFix_Carbonneau.png)
-
-### After
-
-All pavement condition classes can now be selected, while keeping the same visual styling.
-
-![After fix](images/A3_AfterFix_Carbonneau.png)
-
-## What my map remembers
-
-For the final project, the map remembers the **10 road segments the reader viewed most recently**. This is useful when someone is comparing pavement conditions across Montréal and wants to return to roads they were just examining without having to find them again from scratch.
-
-The history is personal to the reader. It is stored with browser `localStorage`, so it survives a page reload in the same browser but is not shared with anyone else. Clicking a road adds it to the top of the history. Clicking an item in the history returns the map to that road's location, and **Clear history** removes the saved list.
-
-The memory code is in `site/recent.js`. `site/app.js` calls it when a pavement segment is clicked. The history stores the segment ID, street, borough, PCI, condition, truck regulation and a location used to return to the segment.
-
-### Lab 9 memory check
-
-Before pushing this change, I will check the following on the live project:
-
-- click several road segments and confirm that they appear in the recent-history panel;
-- reload the page and confirm that the same history is still there;
-- use **Clear history**, reload again, and confirm that the list stays cleared;
-- confirm that the existing pavement-condition layers, truck filter, statistics and road popups still work.
-
-### AI use for the Lab 9 catch-up
-
-I used ChatGPT (GPT-5.6 Sol) to help adapt the course memory requirement to my existing project. Instead of adding generic points to the map, I chose a recent-road history because it fits the way my map is used: readers inspect and compare many road segments. ChatGPT helped write the bounded `localStorage` implementation and connect it to the existing road-click interaction. The memory behaviour is kept in a separate `recent.js` file so I can inspect and explain it without rewriting the rest of the application. I will test the behaviour on my own live project before keeping and pushing the change.
+For A4, Codex (GPT-6) helped inspect the source files, choose and check the matching and comparison methods, implement the Python pipeline, update the interface and memory behavior, and draft this documentation. The analysis was run on the repository’s source files. The exported features were independently checked against the reported counts, formula, class assignments and group totals. The final results come from those reproducible runs.
