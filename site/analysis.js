@@ -172,7 +172,7 @@ function renderStudyResults(results) {
     " even after excluding " + number.format(intervention.flagged) + " large improvements" : "") +
     ". The class medians were " + spanText + ".");
   const interpretation = document.createElement("p");
-  interpretation.textContent = "This suggests a weak association between truck-regulation category and pavement deterioration. " +
+  interpretation.textContent = "The unadjusted segment-level comparison shows a small descriptive association between truck-regulation category and pavement deterioration. " +
     "The comparison cannot establish that truck regulations or truck traffic caused the decline.";
   $("comparison-summary").replaceChildren(conclusion, interpretation);
   renderMedianChart(classIds, all, excluded);
@@ -180,6 +180,7 @@ function renderStudyResults(results) {
   const details = $("citywide-tests");
   const caveat = document.createElement("p");
   caveat.textContent = "The differences were statistically detectable and the rank effect sizes were small. " +
+    "Starting pavement condition in 2020 differed somewhat across truck-regulation groups and may contribute to the observed differences in change. " +
     "Nearby segments can share pavement and maintenance conditions, so treat these p-values as exploratory.";
   details.replaceChildren(caveat);
   for (const [label, { test }] of [["All matched segments", scenarios.all], ["Large improvements excluded", scenarios.excluded]]) {

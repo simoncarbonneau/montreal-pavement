@@ -68,7 +68,7 @@ The right tail, asymmetric group distributions and categorical truck rules motiv
 | 1 and 3 | 0.19015 | 0.0000751 |
 | 2 and 3 | 0.000113 | 1.08 × 10⁻⁸ |
 
-Class 2 had the largest median decline in both samples. The three medians span **three PCI points** in each comparison, versus within-class IQRs of **21–24 points** for the full sample. The omnibus p-values are small under the independent-segment assumption, and the rank effects are small. Adjacent segments can share pavement, traffic and maintenance conditions, so these p-values are exploratory evidence of an association. [Full descriptive results (CSV)](data/truck_change_summary.csv)
+Class 2 had the largest unadjusted median decline in both samples. The three medians span **three PCI points** in each comparison, versus within-class IQRs of **21–24 points** for the full sample. The unadjusted segment-level comparison shows a small descriptive association. The omnibus p-values are small under the independent-segment assumption, and the rank effects are small. Adjacent segments can share pavement, traffic and maintenance conditions, so these p-values are exploratory. [Full descriptive results (CSV)](data/truck_change_summary.csv)
 
 ## Application and design
 
@@ -90,8 +90,9 @@ A3 testing found that only the red **Very poor** lines were reliably clickable o
 
 - Truck rules are a single snapshot. The inputs provide no truck counts, axle loads, historical changes to restrictions or confirmation of compliance. The comparison cannot establish causation.
 - Only two pavement observations are available for each pair. Large gains may reflect roadwork, measurement differences or segment changes. Smaller gains can also follow roadwork. The cutoff captures part of the upper tail, and excluding flagged segments changes the composition of each sample.
-- Unmatched IDs and changes in network coverage can affect which roads enter the analysis. Segment-level summaries give equal weight to each ID regardless of length. Starting condition, road construction, weather and maintenance can also vary by corridor or category.
-- The rank tests assume independent observations. Spatial clustering, varying starting PCI and the 0–100 score bounds can affect the observed group differences. The study is an exploratory comparison.
+- Montréal’s pavement documentation warns that segments may be renumbered after reconstruction or geometric adjustments. The 2020–2024 paired analysis includes only segments that match by `ID_TRC`, so some rehabilitated or reconstructed segments may appear among the 2020-only or 2024-only records. The substantially improved flag identifies unusually large PCI gains among matched segments and cannot serve as a complete roadwork inventory. [Ville de Montréal pavement documentation](https://www.donneesquebec.ca/recherche/dataset/vmtl-condition-chaussees-reseau-routier)
+- Changes in network coverage can affect which roads enter the analysis. Segment-level summaries give equal weight to each ID regardless of length. Road construction, weather and maintenance can vary by corridor or category.
+- Starting pavement condition in 2020 differed somewhat across truck-regulation groups and may contribute to the observed differences in change. The rank tests assume independent observations. Spatial clustering and the 0–100 score bounds can also affect the observed group differences. The study is an exploratory comparison.
 
 ## Reproduce and run
 
