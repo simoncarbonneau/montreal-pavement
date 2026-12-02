@@ -37,7 +37,7 @@ a { color: #075c59; text-underline-offset: .17em; }
   background: var(--deep);
 }
 
-.brand { display: flex; align-items: center; gap: 13px; }
+.brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
 .brand-mark {
   width: 40px;
   height: 40px;
@@ -59,8 +59,8 @@ a { color: #075c59; text-underline-offset: .17em; }
 }
 .topbar button { color: inherit; border: 1px solid transparent; background: transparent; }
 .topbar button:hover { background: #234b4e; }
-.topbar button.results-button { background: #cdebe2; color: #123a39; }
-.topbar button.results-button:hover { background: #e1f6ef; }
+.topbar button.findings-button { background: #cdebe2; color: #123a39; }
+.topbar button.findings-button:hover { background: #e1f6ef; }
 
 main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .toolbar {
@@ -105,6 +105,29 @@ select {
 .toolbar select { font-size: .875rem; }
 .outline-button { border: 1px solid #aebfbd; background: #fff; white-space: nowrap; }
 .outline-button:hover { background: #eaf3f1; }
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px clamp(16px, 3vw, 44px);
+  border-bottom: 1px solid var(--line);
+}
+.active-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 30px;
+  max-width: 100%;
+  padding: .12rem .65rem;
+  border: 1px solid #aebfbd;
+  border-radius: 20px;
+  background: #e6f2ee;
+  font-size: .8125rem;
+  text-align: left;
+}
+.active-filters button:hover { background: #d2e8e1; }
+.active-filters button.paused { background: #fff; border-style: dashed; }
+.active-filters button span { font-size: 1rem; }
 
 .map-stage { flex: 1; min-height: 360px; position: relative; isolation: isolate; background: #e7eeed; }
 #map { position: absolute; inset: 0; background: #e6ebed; font-family: inherit; }
@@ -153,7 +176,7 @@ select {
 .road-popup dt { color: var(--muted); }
 .road-popup dd { margin: 0; }
 #map .road-popup p { margin: .35rem 0 0; }
-.road-popup .popup-change { font-weight: 650; }
+.road-popup .popup-primary { font-weight: 650; }
 .road-popup .popup-truck { padding-top: .4rem; border-top: 1px solid var(--line); }
 
 .map-summary {
@@ -165,7 +188,7 @@ select {
   background: #fff;
   border-top: 1px solid var(--line);
 }
-.summary-metric { padding-left: 14px; border-left: 1px solid var(--line); }
+.summary-metric { align-self: start; padding-left: 14px; border-left: 1px solid var(--line); }
 .summary-metric:first-child { border: 0; padding-left: 0; }
 .summary-metric strong, .summary-metric span { display: block; }
 .summary-metric strong { font-size: clamp(1.3rem, 2.6vw, 1.9rem); font-variant-numeric: tabular-nums; line-height: 1.12; }
@@ -187,7 +210,7 @@ select {
 }
 .drawer[open] { display: flex; flex-direction: column; }
 .drawer::backdrop { background: #102c3260; }
-.results-drawer { width: min(100vw, 610px); }
+.findings-drawer { width: min(100vw, 610px); }
 .drawer-heading {
   display: flex;
   justify-content: space-between;
@@ -251,13 +274,22 @@ fieldset legend { padding: 0 5px; font-size: .875rem; font-weight: 650; }
 .bar-label span { color: var(--muted); }
 .chart-bar { display: flex; overflow: hidden; border-radius: 4px; height: 11px; margin: 3px 0; background: #e4ecea; }
 .chart-values { display: flex; flex-wrap: wrap; gap: 1px 9px; color: var(--muted); font-size: .8125rem; }
-.results-table { width: 100%; margin: .6rem 0; border-collapse: collapse; font-size: .875rem; }
-.results-table th, .results-table td { text-align: left; vertical-align: top; padding: 7px 5px; border-bottom: 1px solid var(--line); }
-.results-table thead th { color: var(--muted); }
-.results-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.test-details { font-size: .875rem; margin-top: 10px; }
+.median-all { background: #4c6381; }
+.median-excluded { background: var(--teal); }
+.median-rows { list-style: none; padding: 0; margin: .6rem 0 .15rem; }
+.median-rows li + li { margin-top: .55rem; }
+.median-series { display: grid; grid-template-columns: minmax(0, 1fr) 3rem; gap: .55rem; align-items: center; }
+.median-track { position: relative; height: .68rem; background: #e4ecea; }
+.median-track::after { content: ""; position: absolute; left: var(--zero); height: 100%; border-left: 1px solid var(--muted); }
+.median-bar { position: absolute; top: 0; height: 100%; }
+.median-value { font: 650 .875rem/1.25 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.median-axis { position: relative; height: 1.2rem; margin-right: 3.55rem; color: var(--muted); font-size: .75rem; }
+.median-axis span { position: absolute; transform: translateX(-50%); }
+.median-axis span:first-child { transform: translateX(0); }
+.test-details { font-size: .875rem; margin-top: 17px; border-top: 1px solid var(--line); }
 .test-details summary { padding: 6px 0; font-weight: 650; }
 .test-details p { margin: 6px 0; }
+.test-details h4 { margin: 12px 0 0; }
 
 @media (max-width: 1030px) {
   .toolbar { flex-wrap: wrap; }
@@ -271,11 +303,12 @@ fieldset legend { padding: 0 5px; font-size: .875rem; font-weight: 650; }
   .brand p { font-size: .75rem; }
   .topbar button { padding-inline: .45rem; font-size: .875rem; }
   .topbar nav { gap: 0; }
-  .toolbar { display: grid; gap: 5px; padding: 5px 12px 7px; }
-  .mode-controls { display: grid; grid-template-columns: 1fr .95fr 1.25fr 1fr; }
+  .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 5px 12px 7px; }
+  .mode-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .mode-controls button { padding-inline: 2px; font-size: .875rem; line-height: 1.15; white-space: normal; }
   .toolbar-filters > * { flex: 1; min-width: 0; }
   .toolbar-filters select { padding-left: .5rem; }
+  .active-filters { padding-inline: 12px; }
   .map-stage { min-height: 330px; }
   .map-key { bottom: 19px; padding: .4rem .6rem; }
   .map-key li { font-size: .8125rem; }
@@ -303,4 +336,5 @@ fieldset legend { padding: 0 5px; font-size: .875rem; font-weight: 650; }
 @media (pointer: coarse) {
   #map .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
   .toolbar button, .toolbar select, .topbar button { min-height: 44px; }
+  .active-filters button { min-height: 36px; }
 }

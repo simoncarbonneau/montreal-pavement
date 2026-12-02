@@ -20,10 +20,10 @@ const truckStyles = [
   { key: "1", label: "Always permitted", color: "#26715b" },
   { key: "2", label: "Daytime only", color: "#a05a14", dash: true },
   { key: "3", label: "Local delivery only", color: "#614a97" },
-  { key: "unmatched", label: "No matching regulation", color: "#758288", dash: true },
+  { key: "unmatched", label: "No matching regulation", color: "#45525b", weight: 2.5, dash: true },
   { key: "conflict", label: "Conflicting records", color: "#863a53", dash: true }
 ];
-const flaggedStyle = { label: "Substantial improvement", color: "#08796a", weight: 4 };
+const flaggedStyle = { label: "Flagged segment", color: "#08796a", weight: 4 };
 
 const modeButtons = [...document.querySelectorAll("[data-mode]")];
 const truckFilter = $("truck-filter");
@@ -37,7 +37,7 @@ let features = [];
 let featuresById = new Map();
 let metadata;
 let plot;
-let activePopup;
+let selectedRoad;
 
 for (const button of document.querySelectorAll("[data-dialog]")) {
   button.addEventListener("click", () => $(button.dataset.dialog).showModal());
@@ -133,12 +133,57 @@ function clearFilters() {
   for (const input of conditionInputs) input.checked = true;
 }
 
+function updateFilterChips() {
+  const container = $("active-filters");
+  const chips = [];
+  function add(label, clear, paused = false) {
+    const index = chips.length;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = label + (paused ? " (paused)" : "");
+    chip.setAttribute("aria-label", "Clear filter: " + chip.textContent);
+    if (paused) chip.classList.add("paused");
+    const mark = document.createElement("span");
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = "×";
+    chip.append(mark);
+    chip.addEventListener("click", () => {
+      clear();
+      updateMap();
+      const next = container.children[Math.min(index, container.children.length - 1)];
+      (next || document.querySelector('[data-dialog="filters"]')).focus();
+    });
+    chips.push(chip);
+  }
+  if (truckFilter.value !== "all") {
+    add(truckFilter.selectedOptions[0].textContent, () => { truckFilter.value = "all"; });
+  }
+  if (boroughFilter.value !== "all") {
+    add(boroughFilter.value, () => { boroughFilter.value = "all"; });
+  }
+  if (changeFilter.value !== "all") {
+    add(changeFilter.value, () => { changeFilter.value = "all"; }, changeFilter.disabled);
+  }
+  if (excludeFilter.checked) {
+    add("Large improvements excluded", () => { excludeFilter.checked = false; }, excludeFilter.disabled);
+  }
+  const hiddenConditions = conditionInputs.filter((input) => !input.checked);
+  if (hiddenConditions.length) {
+    const labels = hiddenConditions.map((input) => conditionByKey.get(input.value).label);
+    add("Hidden: " + labels.join(", "), () => {
+      for (const input of hiddenConditions) input.checked = true;
+    });
+  }
+  container.replaceChildren(...chips);
+  container.hidden = !chips.length;
+}
+
 function updateLegend() {
   const topics = {
     change: ["PCI change", plot.changeStyles, "2024 minus 2020, in PCI points"],
     snapshot: ["2024 pavement condition", conditions, ""],
-    improvements: ["Improvements", [flaggedStyle], "Above +" + metadata.intervention.fence + " PCI points"],
-    truck: ["Truck regulation", truckStyles.filter((item) => item.key !== "conflict" ||
+    improvements: ["Large improvements", [flaggedStyle], "Above +" + metadata.intervention.fence + " PCI points"],
+    truck: ["Truck regulations", truckStyles.filter((item) => item.key !== "conflict" ||
       !$("truck-filter").querySelector('[value="conflict"]').hidden), ""]
   };
   const [title, legend, note] = topics[mode];
@@ -156,21 +201,33 @@ function updateLegend() {
   }));
 }
 
-function updateSummary(shown) {
+function updateSummary(shown, eligible) {
   const count = shown.length;
-  const percent = (n) => count ? (100 * n / count).toFixed(1) + "%" : "—";
+  const percent = (n, total = count) => total ? (100 * n / total).toFixed(1) + "%" : "—";
   const mean = (value) => count ? (value / count).toFixed(1) : "—";
   $("road-count").textContent = number.format(count);
-
+  $("label-count").textContent = {
+    change: "Matched segments shown",
+    snapshot: "Segments shown",
+    improvements: "Flagged segments shown",
+    truck: "Segments shown"
+  }[mode];
   if (mode === "change" || mode === "improvements") {
+    const flaggedView = mode === "improvements";
     const values = shown.map(({ properties }) => properties.pci_change);
-    $("label-one").textContent = "Median PCI change";
+    $("label-one").textContent = flaggedView ? "Median PCI improvement" : "Median PCI change";
     const med = median(values);
     $("metric-one").textContent = signed(med, Number.isInteger(med) ? 0 : 1);
-    $("label-two").textContent = mode === "change" ? "Deteriorated" : "Mean 2024 PCI";
-    $("metric-two").textContent = mode === "change" ?
-      percent(shown.filter(({ properties }) => properties.change_category === "Deteriorated").length) :
-      mean(shown.reduce((sum, { properties }) => sum + properties.pci_2024, 0));
+    $("label-two").textContent = flaggedView ? "Share of matched segments flagged" : "Share deteriorated";
+    $("metric-two").textContent = flaggedView ?
+      percent(count, eligible.filter(({ properties }) => properties.pci_change !== null).length) :
+      percent(shown.filter(({ properties }) => properties.change_category === "Deteriorated").length);
+  } else if (mode === "truck") {
+    const classified = shown.filter(({ properties }) => properties.truck_class !== null).length;
+    $("label-one").textContent = "With a truck class";
+    $("metric-one").textContent = number.format(classified);
+    $("label-two").textContent = "Without a truck class";
+    $("metric-two").textContent = number.format(count - classified);
   } else {
     $("label-one").textContent = "Mean 2024 PCI";
     $("metric-one").textContent = mean(shown.reduce((sum, { properties }) => sum + properties.pci_2024, 0));
@@ -181,19 +238,21 @@ function updateSummary(shown) {
 
 function updateMap() {
   if (!plot) return;
-  closeRoad();
   const matches = filtersForView(mode);
-  const shown = features.filter(({ properties }) => matches(properties) && belongsInMode(properties));
+  const eligible = features.filter(({ properties }) => matches(properties));
+  const shown = eligible.filter(({ properties }) => belongsInMode(properties));
   plot.draw(shown);
+  refreshSelectedRoad();
+  updateFilterChips();
   updateLegend();
-  updateSummary(shown);
+  updateSummary(shown, eligible);
   showMessage(shown.length ? "" : "No roads match these filters.");
-  if ($("results").open) updateChart();
+  if ($("findings").open) updateChart();
 }
 
 function updateChart() {
   if (!metadata) return;
-  const matches = filtersForView("change");
+  const matches = filtersForView(mode);
   renderChangeChart($("change-chart"), features.filter(({ properties }) =>
     properties.pci_change !== null && matches(properties)
   ).map(({ properties }) => properties));
@@ -243,35 +302,65 @@ function popupContent(road) {
   const place = document.createElement("div");
   place.className = "popup-place";
   place.textContent = road.borough + " · ID " + road.ID_TRC;
+  article.append(heading, place);
+  const truck = document.createElement("p");
+  truck.className = mode === "truck" ? "popup-primary" : "popup-truck";
+  truck.textContent = "Truck regulation · " + road.truck_regulation;
+  if (mode === "truck") article.append(truck);
+
+  const change = document.createElement("p");
+  const changeFirst = mode === "change" || mode === "improvements";
+  if (changeFirst) change.className = "popup-primary";
+  const hasChange = road.pci_change !== null;
+  if (hasChange) {
+    change.textContent = signed(road.pci_change) + " PCI points · " +
+      (mode === "improvements" ? "Large improvement" : road.change_category);
+  }
+  if (hasChange && changeFirst) article.append(change);
+
   const values = document.createElement("dl");
-  for (const year of [2020, 2024]) {
+  for (const year of mode === "snapshot" ? [2024, 2020] : [2020, 2024]) {
     const label = document.createElement("dt");
     label.textContent = year;
     const score = document.createElement("dd");
     const value = road["pci_" + year];
+    if (mode === "snapshot" && year === 2024) score.className = "popup-primary";
     score.textContent = value === null ? "No survey match" :
       "PCI " + value + " · " + conditionByKey.get(road["condition_" + year]).label;
     values.append(label, score);
   }
-  article.append(heading, place, values);
-  if (road.pci_change !== null) {
-    const change = document.createElement("p");
-    change.className = "popup-change";
-    change.textContent = signed(road.pci_change) + " PCI points · " + road.change_category;
+  article.append(values);
+  if (hasChange) {
+    if (!changeFirst) article.append(change);
     const flag = document.createElement("p");
     flag.textContent = road.likely_intervention ?
-      "Substantially improved · possible roadwork" : "Substantially improved · No";
-    article.append(change, flag);
+      (mode === "improvements" ? "Possible roadwork" : "Large improvement · possible roadwork") :
+      "Large improvement · No";
+    article.append(flag);
   }
-  const truck = document.createElement("p");
-  truck.className = "popup-truck";
-  truck.textContent = "Truck rule · " + road.truck_regulation;
-  article.append(truck);
+  if (mode !== "truck") article.append(truck);
   return article;
 }
 
 function closeRoad() {
-  if (activePopup) plot.map.closePopup(activePopup);
+  if (selectedRoad) plot.map.closePopup(selectedRoad.popup);
+}
+
+function refreshSelectedRoad() {
+  if (!selectedRoad) return;
+  const { id, popup, highlight } = selectedRoad;
+  if (!plot.visibleLayers.has(id)) {
+    closeRoad();
+    return;
+  }
+  highlight.bringToFront();
+  if (selectedRoad.mode !== mode) {
+    // Keep the same Leaflet popup and anchor without panning the map again.
+    popup.options.autoPan = false;
+    popup.setContent(popupContent(featuresById.get(id).properties));
+    popup.options.autoPan = true;
+    selectedRoad.mode = mode;
+  }
 }
 
 function openRoad(feature, location, focus = false) {
@@ -282,14 +371,14 @@ function openRoad(feature, location, focus = false) {
     maxHeight: Math.max(120, plot.map.getSize().y - 90),
     autoPanPadding: [18, 18]
   }).setLatLng(location).setContent(popupContent(road)).openOn(plot.map);
-  activePopup = popup;
   const highlight = L.geoJSON(feature, {
     interactive: false,
     style: { renderer: plot.renderer, color: "#142e32", weight: 6, opacity: 0.95 }
   }).addTo(plot.map);
+  selectedRoad = { id: String(road.ID_TRC), popup, highlight, mode };
   popup.on("remove", () => {
     plot.map.removeLayer(highlight);
-    activePopup = null;
+    selectedRoad = null;
   });
   historyPanel.add(road, location);
   if (focus) popup.getElement().querySelector(".leaflet-popup-close-button").focus({ preventScroll: true });
@@ -361,6 +450,7 @@ function addRoadLayers(map) {
     const order = ({ properties: road }) => {
       if (mode === "snapshot") return conditionByKey.get(road.condition_2024).index;
       if (mode === "change") return Math.abs(changeKey(road.pci_change) - 2);
+      if (mode === "truck") return Number(road.truck_class !== null);
       return 0;
     };
     layer.clearLayers();
@@ -410,7 +500,7 @@ $("reset-filters").addEventListener("click", () => {
   clearFilters();
   updateMap();
 });
-for (const button of document.querySelectorAll('[data-dialog="results"]')) {
+for (const button of document.querySelectorAll('[data-dialog="findings"]')) {
   button.addEventListener("click", updateChart);
 }
 searchInput.addEventListener("input", searchRoads);

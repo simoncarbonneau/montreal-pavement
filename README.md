@@ -73,9 +73,10 @@ Class 2 had the largest median decline in both samples. The three medians span *
 ## Application and design
 
 - **PCI change** opens first. Rust lines show losses, dashed grey lines show the stable band, and green lines show gains. The legend and popups give signed values and text labels.
-- **2024 condition** retains the five original classes and reports mean PCI and the share poor or very poor. **Improvements** displays the flagged gains. **Truck rules** displays the three categories and roads without a matched rule.
-- The toolbar keeps truck regulation in view. **Filters & search** contains borough, change, substantial-improvement exclusion and 2024 condition. Search by street name or segment ID to reach individual roads by keyboard. The summary statistics count the map selection. Results include a filter-responsive proportion chart and a fixed full-study comparison.
-- The map takes most of the viewport. The Results, History and About drawers stay closed until opened and become bottom sheets on narrow screens. Popups show borough, ID, both survey scores and condition labels where available, PCI change, the substantial-improvement flag and truck regulation.
+- **2024 condition** reports mean 2024 PCI and the share poor or very poor. **Large improvements** reports the flagged count, the median gain and the share flagged among matched segments eligible under the current filters. **Truck regulations** counts segments with and without an assigned class.
+- **Filters & search** contains borough, change, improvement-exclusion and 2024 condition. The toolbar keeps truck regulation in view and shows removable chips for selected filters. In **Large improvements**, the change and exclusion chips show when those filters are paused. Search by street name or segment ID to reach a road by keyboard.
+- **Findings** leads with the practical conclusion and the citywide median comparison, with a filter-responsive proportion chart and collapsible statistical details. The Findings, History and About drawers become bottom sheets on narrow screens.
+- A selected road stays open as the view changes while it remains visible. The popup emphasizes the active view and retains borough, ID, available survey scores and condition labels, PCI change, the improvement flag and truck regulation.
 
 ### What the application remembers
 
@@ -109,6 +110,8 @@ Open [the local application](http://localhost:8000/site/). Serve the repository 
 The pipeline ran with Python 3.14 and reproduced all three outputs byte for byte. Independent checks compared every mapped survey and truck class against the source files, validated all 17,176 web geometries, and verified change calculations, improvement flags, group totals, omnibus results and pairwise U values. JavaScript syntax checks passed.
 
 Playwright ran headless Edge at desktop width and at a touch-enabled 390 px width. The checks covered live basemap loading, the four map modes, truck and advanced filters, updated map statistics and charts, real pointer clicks on all five pavement conditions, keyboard search, a 2024-only popup, A3 history compatibility, persistence and clearing. The popup stayed within the mobile map after auto-pan, the layout fit at 320 px, and the tested session had no console errors. Physical-device testing remains a submission check.
+
+The final UX pass also checked filter chips and reset, the metrics in each view, popup and camera preservation across view changes, and all six plotted medians against the generated analysis JSON.
 
 ## Project structure
 

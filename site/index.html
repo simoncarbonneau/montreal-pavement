@@ -20,12 +20,12 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <div>
-        <h1>Montréal pavement</h1>
-        <p>Arterial road network <span aria-hidden="true">·</span> 2020–2024</p>
+        <h1>Montréal Pavement Change</h1>
+        <p>Arterial roads · 2020–2024 · Truck regulations</p>
       </div>
     </div>
     <nav aria-label="Study panels">
-      <button type="button" class="results-button" data-dialog="results">Results</button>
+      <button type="button" class="findings-button" data-dialog="findings">Findings</button>
       <button type="button" data-dialog="history">History</button>
       <button type="button" data-dialog="about">About</button>
     </nav>
@@ -33,16 +33,16 @@
 
   <main>
     <div class="toolbar">
-      <div class="mode-controls" role="group" aria-label="Map view">
+      <div class="mode-controls" role="group" aria-label="Views of the pavement change study">
         <button type="button" data-mode="change" aria-pressed="true">PCI change</button>
         <button type="button" data-mode="snapshot" aria-pressed="false">2024 condition</button>
-        <button type="button" data-mode="improvements" aria-pressed="false">Improvements</button>
-        <button type="button" data-mode="truck" aria-pressed="false">Truck rules</button>
+        <button type="button" data-mode="improvements" aria-pressed="false">Large improvements</button>
+        <button type="button" data-mode="truck" aria-pressed="false">Truck regulations</button>
       </div>
       <div class="toolbar-filters">
         <label for="truck-filter">Truck regulation</label>
         <select id="truck-filter">
-          <option value="all">All truck rules</option>
+          <option value="all">All regulations</option>
           <option value="1">1 · Always permitted</option>
           <option value="2">2 · Daytime only</option>
           <option value="3">3 · Local delivery only</option>
@@ -52,6 +52,7 @@
         <button type="button" class="outline-button" data-dialog="filters">Filters &amp; search</button>
       </div>
     </div>
+    <div class="active-filters" id="active-filters" role="group" aria-label="Selected map filters" hidden></div>
 
     <section class="map-stage" aria-label="Road map and legend">
       <div id="map" role="region" aria-label="Map of Montréal arterial roads"></div>
@@ -65,10 +66,10 @@
     </section>
 
     <section class="map-summary" aria-label="Visible road statistics" aria-live="polite">
-      <div class="summary-metric"><strong id="road-count">—</strong><span>Segments shown</span></div>
+      <div class="summary-metric"><strong id="road-count">—</strong><span id="label-count">Matched segments shown</span></div>
       <div class="summary-metric"><strong id="metric-one">—</strong><span id="label-one">Median PCI change</span></div>
-      <div class="summary-metric"><strong id="metric-two">—</strong><span id="label-two">Deteriorated</span></div>
-      <button class="outline-button" type="button" data-dialog="results">Compare truck rules</button>
+      <div class="summary-metric"><strong id="metric-two">—</strong><span id="label-two">Share deteriorated</span></div>
+      <button class="outline-button" type="button" data-dialog="findings">Compare truck regulations</button>
     </section>
   </main>
 
@@ -91,8 +92,8 @@
           </select>
         </label>
       </div>
-      <label class="check-field"><input type="checkbox" id="exclude-filter"> Exclude substantially improved roads</label>
-      <p class="field-note" id="improvements-filter-note" hidden>The Improvements view shows flagged roads. It pauses the PCI-change and improvement-exclusion filters.</p>
+      <label class="check-field"><input type="checkbox" id="exclude-filter"> Exclude large improvements</label>
+      <p class="field-note" id="improvements-filter-note" hidden>The Large improvements view pauses the PCI-change and improvement-exclusion filters.</p>
       <fieldset>
         <legend>2024 pavement condition</legend>
         <div id="condition-filters" class="condition-filters"></div>
@@ -108,23 +109,27 @@
     </div>
   </dialog>
 
-  <dialog id="results" class="drawer results-drawer" aria-labelledby="results-title">
+  <dialog id="findings" class="drawer findings-drawer" aria-labelledby="findings-title">
     <div class="drawer-heading">
-      <h2 id="results-title">Truck-regulation results</h2>
-      <button type="button" class="close-button" data-close aria-label="Close results">×</button>
+      <h2 id="findings-title">Findings</h2>
+      <button type="button" class="close-button" data-close aria-label="Close findings">×</button>
     </div>
     <div class="drawer-body">
-      <div class="result-summary" id="comparison-summary">Loading study results…</div>
+      <div class="result-summary" id="comparison-summary">Loading study findings…</div>
+      <section class="result-section" aria-labelledby="median-chart-title">
+        <h3 id="median-chart-title">Median PCI change by truck-regulation category</h3>
+        <p class="field-note">Citywide matched segments. More negative values mean greater declines.</p>
+        <div id="median-chart"></div>
+      </section>
       <section class="result-section" aria-labelledby="filtered-chart-title">
         <h3 id="filtered-chart-title">How roads changed</h3>
         <p class="field-note">Matched survey pairs under the current filters.</p>
         <div id="change-chart"></div>
       </section>
-      <section class="result-section" aria-labelledby="citywide-title">
-        <h3 id="citywide-title">Citywide comparison</h3>
-        <p class="field-note">Matched roads in the three published truck classes. Map filters leave this comparison fixed.</p>
-        <div id="citywide-results"></div>
-      </section>
+      <details class="test-details" id="statistical-details">
+        <summary>Statistical details</summary>
+        <div id="citywide-tests"></div>
+      </details>
     </div>
   </dialog>
 
@@ -146,8 +151,9 @@
       <p>Built for Montréal borough infrastructure planners and road-maintenance teams. The Pavement Condition Index (PCI) summarizes surface condition on a 0–100 scale. Higher scores indicate better pavement.</p>
       <details open>
         <summary>Methodology</summary>
-        <p>We matched survey records using the shared road-segment ID, <code>ID_TRC</code>, after removing exact duplicates. PCI change is the 2024 score minus the 2020 score. Positive values indicate improvement and negative values indicate deterioration. The stable band covers changes from −5 to +5 points.</p>
-        <p id="method-intervention">Substantial improvements are scores above the upper outlier fence, calculated as the third quartile plus 1.5 times the interquartile range.</p>
+        <p>We matched survey records using the shared road-segment ID, <code>ID_TRC</code>, after removing exact duplicates. PCI change is the 2024 score minus the 2020 score. Positive values indicate improvement and negative values indicate deterioration.</p>
+        <p>The ±5 PCI stable band is a descriptive classification used for communication. The statistical tests use the underlying continuous PCI-change values.</p>
+        <p id="method-intervention">Large improvements are gains above the upper outlier fence, calculated as the third quartile plus 1.5 times the interquartile range.</p>
         <p>The comparison uses a Kruskal–Wallis rank test, with Holm-adjusted Mann–Whitney comparisons when the overall test detects a difference.</p>
       </details>
       <details>
